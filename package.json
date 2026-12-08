@@ -1,0 +1,15 @@
+{
+  "name": "bookmydoc-mern",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BookMyDoc — MERN Stack Clinical Appointment Slot Booking, Medical Records, Prescriptions & Payments",
+  "scripts": {
+    "install:all": "npm install --prefix backend && npm install --prefix frontend",
+    "seed": "npm run seed --prefix backend",
+    "dev:backend": "npm run dev --prefix backend",
+    "dev:frontend": "npm run dev --prefix frontend",
+    "start:backend": "npm start --prefix backend",
+    "build": "npm run build --prefix frontend",
+    "lint": "npm run lint --prefix frontend"
+  }
+}
