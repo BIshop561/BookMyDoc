@@ -4,6 +4,14 @@
     {
       "name": "MongoDB",
       "command": "mkdir -p \"$HOME/.local/var/lib/mongodb\" && exec \"$HOME/.local/bin/mongod\" --dbpath \"$HOME/.local/var/lib/mongodb\" --bind_ip 127.0.0.1 --port 27017"
+    },
+    {
+      "name": "Express Backend",
+      "command": "sleep 2 && cd backend && npm run dev"
+    },
+    {
+      "name": "React Frontend",
+      "command": "cd frontend && npm run dev"
     }
   ]
 }
