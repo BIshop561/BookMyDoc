@@ -1,7 +1,9 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import User from '../models/User.js';
 import Appointment from '../models/Appointment.js';
 import { authorize, protect } from '../middleware/auth.js';
+import { getLocalTodayString, parseDateParts } from '../utils/dateUtils.js';
 
 const router = express.Router();
 
@@ -18,7 +20,8 @@ router.get('/', async (req, res) => {
       filter.consultationFee = { $lte: Number(maxFee) };
     }
     if (search && String(search).trim()) {
-      const regex = new RegExp(String(search).trim(), 'i');
+      const escaped = String(search).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, 'i');
       filter.$or = [
         { name: regex },
         { specialty: regex },
@@ -43,11 +46,18 @@ router.put('/me/schedule', protect, authorize('doctor'), async (req, res) => {
     if (Array.isArray(availableSlots)) {
       const cleaned = availableSlots.map((s) => String(s).trim()).filter(Boolean);
       if (cleaned.length === 0) {
-        return res.status(400).json({ message: 'Please keep at least one consultation time slot active.' });
+        return res
+          .status(400)
+          .json({ message: 'Please keep at least one consultation time slot active.' });
       }
       doctor.availableSlots = [...new Set(cleaned)];
     }
     if (Array.isArray(availableDays)) {
+      if (availableDays.length === 0) {
+        return res
+          .status(400)
+          .json({ message: 'Please keep at least one working weekday active.' });
+      }
       doctor.availableDays = availableDays;
     }
     if (consultationFee !== undefined) {
@@ -73,6 +83,9 @@ router.put('/me/schedule', protect, authorize('doctor'), async (req, res) => {
 // GET /api/doctors/:id — Single doctor details
 router.get('/:id', async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid doctor identifier.' });
+    }
     const doctor = await User.findOne({ _id: req.params.id, role: 'doctor' });
     if (!doctor) {
       return res.status(404).json({ message: 'Doctor profile not found.' });
@@ -86,10 +99,35 @@ router.get('/:id', async (req, res) => {
 // GET /api/doctors/:id/slots?date=YYYY-MM-DD — Real-time slot availability for a date
 router.get('/:id/slots', async (req, res) => {
   try {
-    const date = req.query.date || new Date().toISOString().slice(0, 10);
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid doctor identifier.' });
+    }
+    const date = req.query.date || getLocalTodayString();
+    const parsed = parseDateParts(date);
+    if (!parsed) {
+      return res.status(400).json({ message: 'Invalid date format. Expected YYYY-MM-DD.' });
+    }
+
     const doctor = await User.findOne({ _id: req.params.id, role: 'doctor' });
     if (!doctor) {
       return res.status(404).json({ message: 'Doctor not found.' });
+    }
+
+    const workingDays = Array.isArray(doctor.availableDays) ? doctor.availableDays : [];
+    const isWorkingDay =
+      workingDays.length === 0 || workingDays.includes(parsed.dayName);
+
+    if (!isWorkingDay) {
+      return res.json({
+        doctorId: doctor._id,
+        date,
+        dayName: parsed.dayName,
+        isWorkingDay: false,
+        availableDays: workingDays,
+        allSlots: doctor.availableSlots,
+        bookedSlots: [],
+        slots: [],
+      });
     }
 
     const activeAppointments = await Appointment.find({
@@ -107,7 +145,9 @@ router.get('/:id/slots', async (req, res) => {
     return res.json({
       doctorId: doctor._id,
       date,
-      availableDays: doctor.availableDays,
+      dayName: parsed.dayName,
+      isWorkingDay: true,
+      availableDays: workingDays,
       allSlots: doctor.availableSlots,
       bookedSlots: [...bookedSet],
       slots,

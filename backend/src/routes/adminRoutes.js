@@ -220,7 +220,7 @@ router.put('/doctors/:id', async (req, res) => {
   }
 });
 
-// DELETE /api/admin/doctors/:id — Remove doctor and clean up open slots
+// DELETE /api/admin/doctors/:id — Remove doctor, refund active paid bookings, and clean up slots
 router.delete('/doctors/:id', async (req, res) => {
   try {
     const doctor = await User.findOne({ _id: req.params.id, role: 'doctor' });
@@ -228,8 +228,25 @@ router.delete('/doctors/:id', async (req, res) => {
       return res.status(404).json({ message: 'Doctor not found.' });
     }
 
-    await Appointment.deleteMany({ doctor: doctor._id });
-    await User.findByIdAndDelete(doctor._id);
+    const upcomingPaidAppts = await Appointment.find({
+      doctor: doctor._id,
+      status: 'Confirmed',
+      paymentStatus: 'Paid',
+    }).select('_id');
+
+    if (upcomingPaidAppts.length > 0) {
+      const ids = upcomingPaidAppts.map((a) => a._id);
+      await Payment.updateMany(
+        { appointment: { $in: ids }, status: 'Paid' },
+        { $set: { status: 'Refunded', refundedAt: new Date() } }
+      );
+    }
+
+    await Promise.all([
+      Prescription.deleteMany({ doctor: doctor._id }),
+      Appointment.deleteMany({ doctor: doctor._id }),
+      User.findByIdAndDelete(doctor._id),
+    ]);
 
     return res.json({ message: 'Doctor profile and associated slots deleted.' });
   } catch (err) {

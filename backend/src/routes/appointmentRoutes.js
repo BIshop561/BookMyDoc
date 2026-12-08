@@ -1,8 +1,11 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import Appointment from '../models/Appointment.js';
 import User from '../models/User.js';
 import Payment from '../models/Payment.js';
+import Prescription from '../models/Prescription.js';
 import { authorize, protect } from '../middleware/auth.js';
+import { getLocalTodayString, parseDateParts } from '../utils/dateUtils.js';
 
 const router = express.Router();
 
@@ -14,7 +17,7 @@ function generateBookingCode() {
 const POPULATE_PATIENT =
   'name email phone gender age bloodGroup allergies chronicConditions emergencyContact';
 const POPULATE_DOCTOR =
-  'name email phone specialty department qualification experience consultationFee clinicRoom avatar';
+  'name email phone specialty department qualification experience consultationFee clinicRoom availableDays availableSlots avatar';
 
 // GET /api/appointments — Role-scoped appointment listing
 router.get('/', protect, async (req, res) => {
@@ -55,10 +58,31 @@ router.post('/', protect, authorize('patient'), async (req, res) => {
         message: 'Doctor, appointment date, time slot, and visit symptoms are required.',
       });
     }
+    if (!mongoose.Types.ObjectId.isValid(doctorId)) {
+      return res.status(400).json({ message: 'Invalid doctor selection.' });
+    }
+
+    const parsedDate = parseDateParts(date);
+    if (!parsedDate) {
+      return res.status(400).json({ message: 'Invalid appointment date format (YYYY-MM-DD).' });
+    }
+    if (date < getLocalTodayString()) {
+      return res.status(400).json({ message: 'Appointments cannot be booked for past dates.' });
+    }
 
     const doctor = await User.findOne({ _id: doctorId, role: 'doctor', isActive: true });
     if (!doctor) {
       return res.status(404).json({ message: 'Selected doctor is unavailable.' });
+    }
+
+    if (
+      Array.isArray(doctor.availableDays) &&
+      doctor.availableDays.length > 0 &&
+      !doctor.availableDays.includes(parsedDate.dayName)
+    ) {
+      return res.status(400).json({
+        message: `${doctor.name} does not consult on ${parsedDate.dayName}. Available days: ${doctor.availableDays.join(', ')}.`,
+      });
     }
 
     if (!doctor.availableSlots.includes(timeSlot)) {
@@ -108,6 +132,10 @@ router.post('/', protect, authorize('patient'), async (req, res) => {
 // PUT /api/appointments/:id — Reschedule slot, update clinical notes, or change status
 router.put('/:id', protect, async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid appointment ID.' });
+    }
+
     const appointment = await Appointment.findById(req.params.id);
     if (!appointment) {
       return res.status(404).json({ message: 'Appointment not found.' });
@@ -132,6 +160,32 @@ router.put('/:id', protect, async (req, res) => {
       if (appointment.status === 'Completed') {
         return res.status(400).json({ message: 'Completed consultations cannot be rescheduled.' });
       }
+      const parsedNext = parseDateParts(nextDate);
+      if (!parsedNext) {
+        return res.status(400).json({ message: 'Invalid reschedule date format (YYYY-MM-DD).' });
+      }
+      if (nextDate < getLocalTodayString()) {
+        return res.status(400).json({ message: 'Cannot reschedule an appointment to a past date.' });
+      }
+
+      const doctor = await User.findById(appointment.doctor);
+      if (doctor) {
+        if (
+          Array.isArray(doctor.availableDays) &&
+          doctor.availableDays.length > 0 &&
+          !doctor.availableDays.includes(parsedNext.dayName)
+        ) {
+          return res.status(400).json({
+            message: `${doctor.name} does not consult on ${parsedNext.dayName}. Available days: ${doctor.availableDays.join(', ')}.`,
+          });
+        }
+        if (!doctor.availableSlots.includes(nextSlot)) {
+          return res.status(400).json({
+            message: `${nextSlot} is not in ${doctor.name}'s active slot schedule.`,
+          });
+        }
+      }
+
       const conflict = await Appointment.findOne({
         _id: { $ne: appointment._id },
         doctor: appointment.doctor,
@@ -184,9 +238,13 @@ router.put('/:id', protect, async (req, res) => {
   }
 });
 
-// DELETE /api/appointments/:id — Delete appointment record (auto-refunds if paid)
+// DELETE /api/appointments/:id — Delete appointment record (auto-refunds & cleans linked Rx)
 router.delete('/:id', protect, async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid appointment ID.' });
+    }
+
     const appointment = await Appointment.findById(req.params.id);
     if (!appointment) {
       return res.status(404).json({ message: 'Appointment not found.' });
@@ -209,7 +267,11 @@ router.delete('/:id', protect, async (req, res) => {
       );
     }
 
-    await Appointment.findByIdAndDelete(appointment._id);
+    await Promise.all([
+      Prescription.deleteMany({ appointment: appointment._id }),
+      Appointment.findByIdAndDelete(appointment._id),
+    ]);
+
     return res.json({ message: 'Appointment cancelled and removed successfully.' });
   } catch (err) {
     return res.status(500).json({ message: err.message || 'Failed to delete appointment.' });

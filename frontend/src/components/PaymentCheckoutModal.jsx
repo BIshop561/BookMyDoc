@@ -4,13 +4,17 @@ import { Icon } from './Icons';
 
 const PLATFORM_FEE = 40;
 
-export function PaymentCheckoutModal({ appointment, onClose, onPaid, notify }) {
+export function PaymentCheckoutModal({ user, appointment, onClose, onPaid, notify }) {
+  const defaultUpiPrefix = (user?.email || appointment?.patient?.email || 'patient')
+    .split('@')[0]
+    .replace(/[^a-zA-Z0-9._-]/g, '');
+
   const [method, setMethod] = useState('Card'); // 'Card' | 'UPI' | 'Clinic Counter / Wallet'
-  const [cardHolder, setCardHolder] = useState('');
+  const [cardHolder, setCardHolder] = useState(user?.name || appointment?.patient?.name || '');
   const [cardNumber, setCardNumber] = useState('4242 4242 4242 4242');
   const [expiry, setExpiry] = useState('08/29');
   const [cvv, setCvv] = useState('412');
-  const [upiId, setUpiId] = useState('aarav.sharma@okicici');
+  const [upiId, setUpiId] = useState(`${defaultUpiPrefix || 'patient'}@okicici`);
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState('');
   const [receipt, setReceipt] = useState(null);

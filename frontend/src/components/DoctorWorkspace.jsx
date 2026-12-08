@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../services/api';
+import { getLocalDateString } from '../utils/date';
 import { Icon } from './Icons';
 
 const STANDARD_TIME_SLOTS = [
@@ -70,6 +71,7 @@ export function DoctorWorkspace({
 
   // Doctor Schedule State
   const [scheduleSlots, setScheduleSlots] = useState(user.availableSlots || []);
+  const [customSlotInput, setCustomSlotInput] = useState('');
   const [scheduleDays, setScheduleDays] = useState(user.availableDays || WEEK_DAYS);
   const [fee, setFee] = useState(user.consultationFee || 600);
   const [clinicRoom, setClinicRoom] = useState(user.clinicRoom || '');
@@ -195,7 +197,7 @@ export function DoctorWorkspace({
         patientId: activeAppointment.patient._id,
         title: vitalNote.title.trim() || 'Clinical Examination Note',
         category: 'Clinical Vitals',
-        recordDate: new Date().toISOString().slice(0, 10),
+        recordDate: getLocalDateString(0),
         hospitalOrDoctor: `${user.name} • ${user.specialty}`,
         summary: vitalNote.summary.trim(),
         vitals: {
@@ -218,6 +220,7 @@ export function DoctorWorkspace({
         patientId: activeAppointment.patient._id,
       });
       setPatientRecords(refreshed.records || []);
+      onRefreshAll();
     } catch (err) {
       notify(err.message || 'Could not record clinical note.', 'error');
     }
@@ -396,7 +399,7 @@ export function DoctorWorkspace({
               Daily Bookable Time Slots ({scheduleSlots.length} active — click to toggle)
             </label>
             <div className="slot-grid" style={{ marginTop: '0.45rem' }}>
-              {STANDARD_TIME_SLOTS.map((slot) => {
+              {[...new Set([...STANDARD_TIME_SLOTS, ...scheduleSlots])].map((slot) => {
                 const active = scheduleSlots.includes(slot);
                 return (
                   <button
@@ -414,6 +417,30 @@ export function DoctorWorkspace({
                   </button>
                 );
               })}
+            </div>
+            <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.75rem', maxWidth: '360px' }}>
+              <input
+                id="custom-slot-input"
+                type="text"
+                placeholder="Custom slot (e.g., 06:30 PM)"
+                value={customSlotInput}
+                onChange={(e) => setCustomSlotInput(e.target.value)}
+              />
+              <button
+                id="add-custom-slot-btn"
+                type="button"
+                className="btn btn--soft btn--sm"
+                onClick={() => {
+                  const formatted = customSlotInput.trim();
+                  if (!formatted) return;
+                  if (!scheduleSlots.includes(formatted)) {
+                    setScheduleSlots((prev) => [...prev, formatted]);
+                  }
+                  setCustomSlotInput('');
+                }}
+              >
+                + Add Slot
+              </button>
             </div>
           </div>
 
@@ -533,6 +560,29 @@ export function DoctorWorkspace({
                   </div>
 
                   <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    {activeAppointment.prescriptionId && (
+                      <button
+                        id="doctor-preview-issued-rx-btn"
+                        type="button"
+                        className="btn btn--soft btn--sm"
+                        onClick={() => {
+                          const rx = prescriptions.find(
+                            (p) =>
+                              String(p.appointment?._id || p.appointment) ===
+                                String(activeAppointment._id) ||
+                              String(p._id) ===
+                                String(
+                                  activeAppointment.prescriptionId?._id ||
+                                    activeAppointment.prescriptionId
+                                )
+                          );
+                          if (rx) onOpenRxModal(rx);
+                        }}
+                      >
+                        <Icon name="printer" size={14} />
+                        <span>View &amp; Print Rx</span>
+                      </button>
+                    )}
                     <button
                       id="toggle-add-vital-btn"
                       type="button"

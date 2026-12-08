@@ -285,6 +285,7 @@ export default function App() {
       {/* Consultation Payment Checkout Modal */}
       {payingAppt && (
         <PaymentCheckoutModal
+          user={user}
           appointment={payingAppt}
           onClose={() => {
             setPayingAppt(null);

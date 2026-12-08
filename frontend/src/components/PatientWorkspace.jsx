@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '../services/api';
+import { getLocalDateString } from '../utils/date';
 import { Icon } from './Icons';
 
 const RECORD_CATEGORIES = [
@@ -11,19 +12,21 @@ const RECORD_CATEGORIES = [
   'Clinical Vitals',
 ];
 
-const EMPTY_RECORD = {
-  title: '',
-  category: 'Past Diagnosis',
-  recordDate: new Date().toISOString().slice(0, 10),
-  hospitalOrDoctor: '',
-  summary: '',
-  severity: 'Normal',
-  bloodPressure: '',
-  heartRate: '',
-  temperature: '',
-  weight: '',
-  spo2: '',
-};
+function buildEmptyRecord() {
+  return {
+    title: '',
+    category: 'Past Diagnosis',
+    recordDate: getLocalDateString(0),
+    hospitalOrDoctor: '',
+    summary: '',
+    severity: 'Normal',
+    bloodPressure: '',
+    heartRate: '',
+    temperature: '',
+    weight: '',
+    spo2: '',
+  };
+}
 
 export function PatientWorkspace({
   activeTab,
@@ -45,7 +48,7 @@ export function PatientWorkspace({
   // Medical Record CRUD Modal State
   const [recordModalOpen, setRecordModalOpen] = useState(false);
   const [editingRecordId, setEditingRecordId] = useState(null);
-  const [recordForm, setRecordForm] = useState(EMPTY_RECORD);
+  const [recordForm, setRecordForm] = useState(buildEmptyRecord());
   const [savingRecord, setSavingRecord] = useState(false);
 
   // Patient Health Profile Modal State
@@ -62,7 +65,7 @@ export function PatientWorkspace({
 
   function openNewRecordModal() {
     setEditingRecordId(null);
-    setRecordForm(EMPTY_RECORD);
+    setRecordForm(buildEmptyRecord());
     setRecordModalOpen(true);
   }
 
@@ -280,10 +283,29 @@ export function PatientWorkspace({
                       type="button"
                       className="btn btn--soft btn--sm"
                       onClick={() => {
+                        const targetRxId = String(
+                          appt.prescriptionId?._id || appt.prescriptionId
+                        );
                         const fullRx =
-                          prescriptions.find((p) => p._id === appt.prescriptionId?._id) ||
-                          prescriptions.find((p) => p.appointment?._id === appt._id);
-                        if (fullRx) onOpenRxModal(fullRx);
+                          prescriptions.find((p) => String(p._id) === targetRxId) ||
+                          prescriptions.find(
+                            (p) =>
+                              String(p.appointment?._id || p.appointment) === String(appt._id)
+                          ) ||
+                          (typeof appt.prescriptionId === 'object'
+                            ? {
+                                ...appt.prescriptionId,
+                                doctor: appt.doctor,
+                                patient: appt.patient || user,
+                                appointment: appt,
+                              }
+                            : null);
+                        if (fullRx) {
+                          onOpenRxModal(fullRx);
+                        } else {
+                          notify('Refreshing prescription details...', 'info');
+                          onRefreshAll();
+                        }
                       }}
                     >
                       <Icon name="pill" size={14} />

@@ -1,10 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../services/api';
+import { getLocalDateString, getNextWorkingDateString } from '../utils/date';
 import { Icon } from './Icons';
-
-function getTodayDateString() {
-  return new Date().toISOString().slice(0, 10);
-}
 
 export function BookingSlotModal({
   doctor,
@@ -17,8 +14,17 @@ export function BookingSlotModal({
   const isReschedule = Boolean(existingAppointment);
   const targetDoctor = existingAppointment?.doctor || doctor;
 
-  const [date, setDate] = useState(existingAppointment?.date || getTodayDateString());
+  const [date, setDate] = useState(
+    () =>
+      existingAppointment?.date ||
+      getNextWorkingDateString(targetDoctor?.availableDays)
+  );
   const [slots, setSlots] = useState([]);
+  const [slotMeta, setSlotMeta] = useState({
+    isWorkingDay: true,
+    dayName: '',
+    availableDays: targetDoctor?.availableDays || [],
+  });
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState(existingAppointment?.timeSlot || '');
   const [consultationType, setConsultationType] = useState(
@@ -37,9 +43,17 @@ export function BookingSlotModal({
       try {
         const res = await api.getDoctorSlots(targetDoctor._id, date);
         if (!active) return;
+        const working = res.isWorkingDay !== false;
+        setSlotMeta({
+          isWorkingDay: working,
+          dayName: res.dayName || '',
+          availableDays: res.availableDays || targetDoctor.availableDays || [],
+        });
         setSlots(res.slots || []);
-        // Clear selection if newly fetched date has that slot booked by someone else
-        if (!isReschedule) {
+
+        if (!working) {
+          setSelectedSlot('');
+        } else if (!isReschedule) {
           const firstOpen = (res.slots || []).find((s) => s.available);
           setSelectedSlot((prev) => {
             const stillOpen = (res.slots || []).some((s) => s.time === prev && s.available);
@@ -56,7 +70,7 @@ export function BookingSlotModal({
     return () => {
       active = false;
     };
-  }, [targetDoctor?._id, date, isReschedule]);
+  }, [targetDoctor?._id, targetDoctor?.availableDays, date, isReschedule]);
 
   if (!targetDoctor) return null;
 
@@ -64,6 +78,12 @@ export function BookingSlotModal({
     e.preventDefault();
     if (!date) {
       setError('Please choose an appointment date.');
+      return;
+    }
+    if (!slotMeta.isWorkingDay) {
+      setError(
+        `${targetDoctor.name} does not consult on ${slotMeta.dayName}. Please pick one of: ${slotMeta.availableDays.join(', ')}.`
+      );
       return;
     }
     if (!selectedSlot) {
@@ -109,7 +129,12 @@ export function BookingSlotModal({
   }
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="slot-modal-title">
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="slot-modal-title"
+    >
       <div className="modal-panel modal-panel--wide">
         <div className="modal-head">
           <div>
@@ -146,11 +171,19 @@ export function BookingSlotModal({
                 <input
                   id="booking-date-input"
                   type="date"
-                  min={getTodayDateString()}
+                  min={getLocalDateString(0)}
                   value={date}
-                  onChange={(e) => setDate(e.target.value)}
+                  onChange={(e) => {
+                    setError('');
+                    setDate(e.target.value);
+                  }}
                   required
                 />
+                {slotMeta.availableDays?.length > 0 && (
+                  <span className="field-hint">
+                    Consulting days: {slotMeta.availableDays.join(', ')}
+                  </span>
+                )}
               </div>
 
               <div className="field">
@@ -168,10 +201,25 @@ export function BookingSlotModal({
 
             <div className="field" style={{ marginBottom: '1.15rem' }}>
               <label>
-                Available Time Slots for {date} *
+                Available Time Slots for {date} {slotMeta.dayName ? `(${slotMeta.dayName})` : ''} *
               </label>
               {loadingSlots ? (
                 <p className="field-hint">Checking real-time slot availability...</p>
+              ) : !slotMeta.isWorkingDay ? (
+                <div
+                  style={{
+                    padding: '0.9rem 1rem',
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'var(--warn-bg)',
+                    color: 'var(--warn-ink)',
+                    fontSize: '0.85rem',
+                    marginTop: '0.35rem',
+                  }}
+                >
+                  <strong>{targetDoctor.name}</strong> does not hold clinic hours on{' '}
+                  <strong>{slotMeta.dayName}</strong>. Please choose another date (
+                  {slotMeta.availableDays.join(', ')}).
+                </div>
               ) : (
                 <div className="slot-grid" role="radiogroup" aria-label="Time slots">
                   {slots.map((slot) => {
@@ -244,7 +292,7 @@ export function BookingSlotModal({
                 id="book-pay-later-btn"
                 type="button"
                 className="btn btn--soft"
-                disabled={submitting}
+                disabled={submitting || !slotMeta.isWorkingDay}
                 onClick={(e) => handleSubmit(e, false)}
               >
                 Reserve &amp; Pay Later
@@ -254,7 +302,7 @@ export function BookingSlotModal({
               id="confirm-slot-submit-btn"
               type="submit"
               className="btn btn--primary"
-              disabled={submitting}
+              disabled={submitting || !slotMeta.isWorkingDay}
             >
               <Icon name={isReschedule ? 'check' : 'creditCard'} size={16} />
               <span>
