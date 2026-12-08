@@ -83,60 +83,59 @@ export function DoctorWorkspace({
   const activeAppointment =
     visibleAppointments.find((a) => a._id === selectedApptId) || visibleAppointments[0] || null;
 
-  // Load selected patient's previous medical records & populate Rx editor if already prescribed
+  const activePatientId = activeAppointment?.patient?._id || '';
+  const activeApptId = activeAppointment?._id || '';
+  const activeApptRxId = activeAppointment?.prescriptionId?._id || '';
+  const activeApptSymptoms = activeAppointment?.symptoms || '';
+
+  // Load selected patient's previous medical records & populate Rx editor asynchronously
   useEffect(() => {
-    if (!activeAppointment?.patient?._id) {
-      setPatientRecords([]);
-      return undefined;
-    }
+    if (!activePatientId || !activeApptId) return undefined;
 
     let mounted = true;
-    async function fetchPatientContext() {
-      setLoadingRecords(true);
-      try {
-        const res = await api.listMedicalRecords({
-          patientId: activeAppointment.patient._id,
-        });
-        if (mounted) setPatientRecords(res.records || []);
-      } catch {
-        if (mounted) setPatientRecords([]);
-      } finally {
-        if (mounted) setLoadingRecords(false);
-      }
-    }
-    fetchPatientContext();
+    api
+      .listMedicalRecords({ patientId: activePatientId })
+      .then((res) => {
+        if (!mounted) return;
+        setPatientRecords(res.records || []);
+        setLoadingRecords(false);
+      })
+      .catch(() => {
+        if (!mounted) return;
+        setPatientRecords([]);
+        setLoadingRecords(false);
+      });
 
-    // Populate Rx builder from existing prescription if present
-    const existingRx = prescriptions.find(
-      (rx) =>
-        rx.appointment?._id === activeAppointment._id ||
-        rx._id === activeAppointment.prescriptionId?._id
-    );
-
-    if (existingRx) {
-      setDiagnosis(existingRx.diagnosis || '');
-      setSymptomsObserved(existingRx.symptomsObserved || activeAppointment.symptoms || '');
-      setMedications(
-        existingRx.medications?.length
-          ? existingRx.medications.map((m) => ({ ...m }))
-          : [{ ...DEFAULT_MED }]
+    queueMicrotask(() => {
+      if (!mounted) return;
+      const existingRx = prescriptions.find(
+        (rx) => rx.appointment?._id === activeApptId || rx._id === activeApptRxId
       );
-      setLabTestsAdvised((existingRx.labTestsAdvised || []).join(', '));
-      setAdvice(existingRx.advice || '');
-      setFollowUpDate(existingRx.followUpDate || '');
-    } else {
-      setDiagnosis('');
-      setSymptomsObserved(activeAppointment.symptoms || '');
-      setMedications([{ ...DEFAULT_MED }]);
-      setLabTestsAdvised('');
-      setAdvice('');
-      setFollowUpDate('');
-    }
+      if (existingRx) {
+        setDiagnosis(existingRx.diagnosis || '');
+        setSymptomsObserved(existingRx.symptomsObserved || activeApptSymptoms);
+        setMedications(
+          existingRx.medications?.length
+            ? existingRx.medications.map((m) => ({ ...m }))
+            : [{ ...DEFAULT_MED }]
+        );
+        setLabTestsAdvised((existingRx.labTestsAdvised || []).join(', '));
+        setAdvice(existingRx.advice || '');
+        setFollowUpDate(existingRx.followUpDate || '');
+      } else {
+        setDiagnosis('');
+        setSymptomsObserved(activeApptSymptoms);
+        setMedications([{ ...DEFAULT_MED }]);
+        setLabTestsAdvised('');
+        setAdvice('');
+        setFollowUpDate('');
+      }
+    });
 
     return () => {
       mounted = false;
     };
-  }, [activeAppointment?._id, prescriptions]);
+  }, [activePatientId, activeApptId, activeApptRxId, activeApptSymptoms, prescriptions]);
 
   function updateMedRow(index, field, value) {
     setMedications((prev) =>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api } from '../services/api';
 import { Icon } from './Icons';
 
@@ -45,7 +45,7 @@ export function AdminWorkspace({
   const [docForm, setDocForm] = useState(EMPTY_DOC_FORM);
   const [savingDoc, setSavingDoc] = useState(false);
 
-  async function loadAdminData() {
+  const loadAdminData = useCallback(async () => {
     try {
       const [ov, docs, pts] = await Promise.all([
         api.getAdminOverview(),
@@ -58,11 +58,28 @@ export function AdminWorkspace({
     } catch (err) {
       notify(err.message || 'Failed to load administrative metrics.', 'error');
     }
-  }
+  }, [notify]);
 
   useEffect(() => {
-    loadAdminData();
-  }, [activeTab, appointments.length, payments.length]);
+    let active = true;
+    Promise.all([
+      api.getAdminOverview(),
+      api.adminListDoctors(),
+      api.adminListPatients(),
+    ])
+      .then(([ov, docs, pts]) => {
+        if (!active) return;
+        setOverview(ov);
+        setDoctors(docs.doctors || []);
+        setPatients(pts.patients || []);
+      })
+      .catch((err) => {
+        if (active) notify(err.message || 'Failed to load administrative metrics.', 'error');
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeTab, appointments.length, payments.length, notify]);
 
   function openNewDoctorModal() {
     setEditingDocId(null);

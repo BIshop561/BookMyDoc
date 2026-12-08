@@ -20,7 +20,9 @@ export function PrescriptionModal({ prescription, onClose }) {
             <h2 id="rx-modal-heading">Digital Clinical Prescription</h2>
             <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
               {prescription.rxNumber} • Issued on{' '}
-              {new Date(prescription.createdAt || Date.now()).toLocaleDateString()}
+              {prescription.createdAt
+                ? new Date(prescription.createdAt).toLocaleDateString()
+                : 'Today'}
             </p>
           </div>
           <button

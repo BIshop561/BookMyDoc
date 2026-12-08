@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { api } from '../services/api';
 import { Icon } from './Icons';
 
@@ -94,12 +94,15 @@ export function AuthPortals({ portalRole = 'patient', onChangePortal, onAuthSucc
     chronicConditions: '',
   });
 
-  useEffect(() => {
+  const effectiveMode = portalRole === 'patient' ? mode : 'login';
+
+  function handleSwitchPortal(nextRole) {
     setError('');
-    if (portalRole !== 'patient') {
+    if (nextRole !== 'patient') {
       setMode('login');
     }
-  }, [portalRole]);
+    onChangePortal(nextRole);
+  }
 
   const meta = PORTAL_META[portalRole] || PORTAL_META.patient;
 
@@ -190,7 +193,7 @@ export function AuthPortals({ portalRole = 'patient', onChangePortal, onAuthSucc
           className={`portal-switch-card ${
             portalRole === 'patient' ? 'portal-switch-card--active' : ''
           }`}
-          onClick={() => onChangePortal('patient')}
+          onClick={() => handleSwitchPortal('patient')}
         >
           <strong>
             <Icon name="user" size={16} />
@@ -207,7 +210,7 @@ export function AuthPortals({ portalRole = 'patient', onChangePortal, onAuthSucc
           className={`portal-switch-card ${
             portalRole === 'doctor' ? 'portal-switch-card--active' : ''
           }`}
-          onClick={() => onChangePortal('doctor')}
+          onClick={() => handleSwitchPortal('doctor')}
         >
           <strong>
             <Icon name="stethoscope" size={16} />
@@ -224,7 +227,7 @@ export function AuthPortals({ portalRole = 'patient', onChangePortal, onAuthSucc
           className={`portal-switch-card ${
             portalRole === 'admin' ? 'portal-switch-card--active' : ''
           }`}
-          onClick={() => onChangePortal('admin')}
+          onClick={() => handleSwitchPortal('admin')}
         >
           <strong>
             <Icon name="shield" size={16} />
@@ -249,7 +252,7 @@ export function AuthPortals({ portalRole = 'patient', onChangePortal, onAuthSucc
               <button
                 id="auth-mode-login"
                 type="button"
-                className={mode === 'login' ? 'active' : ''}
+                className={effectiveMode === 'login' ? 'active' : ''}
                 onClick={() => {
                   setMode('login');
                   setError('');
@@ -260,7 +263,7 @@ export function AuthPortals({ portalRole = 'patient', onChangePortal, onAuthSucc
               <button
                 id="auth-mode-register"
                 type="button"
-                className={mode === 'register' ? 'active' : ''}
+                className={effectiveMode === 'register' ? 'active' : ''}
                 onClick={() => {
                   setMode('register');
                   setError('');
@@ -278,7 +281,7 @@ export function AuthPortals({ portalRole = 'patient', onChangePortal, onAuthSucc
             </div>
           )}
 
-          {mode === 'login' ? (
+          {effectiveMode === 'login' ? (
             <form id="portal-login-form" onSubmit={handleLoginSubmit} noValidate>
               <div className="form-grid form-grid--single">
                 <div className="field">
