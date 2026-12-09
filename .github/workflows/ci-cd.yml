@@ -1,0 +1,52 @@
+name: BookMyDoc CI/CD Pipeline
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build-and-test:
+    name: CI - Build & Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Run automated tests
+        run: npm test
+
+  deploy:
+    name: CD - Package & Deploy
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build deployable package
+        run: |
+          mkdir -p dist
+          cp -r public app.js server.js package.json dist/
+          echo "BookMyDoc packaged for deployment!"
+
+      - name: Upload deployment artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: bookmydoc-release
+          path: dist/
+
+      - name: Deployment Status
+        run: echo "CI/CD Pipeline passed and artifact uploaded successfully!"

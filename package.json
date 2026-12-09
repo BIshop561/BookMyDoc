@@ -1,0 +1,15 @@
+{
+  "name": "bookmydoc",
+  "version": "1.0.0",
+  "description": "BookMyDoc - Doctor Appointment Booking Web App",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "dev": "node --watch server.js",
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}
